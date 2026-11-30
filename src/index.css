@@ -31,6 +31,8 @@
 
 html {
   -webkit-tap-highlight-color: transparent;
+  /* iOS: 페이지 끝에서 튕기는(고무줄) 스크롤이 고정된 하단 탭까지 끌고 올라가는 것을 막는다.
+     안드로이드는 당겨서 새로고침을 살리려고 iOS에만 (main.tsx에서 html.ios) */
   background: var(--color-floor);
   color: var(--color-ink);
 }
@@ -43,6 +45,11 @@ body {
      띄어쓰기 없는 긴 문자열(링크 등)은 칸을 넘지 않게 필요할 때만 끊는다 */
   word-break: keep-all;
   overflow-wrap: anywhere;
+}
+
+html.ios,
+html.ios body {
+  overscroll-behavior-y: none;
 }
 
 /* 숫자 전용: 폭이 고정된 숫자로 카운트다운이 흔들리지 않게 */

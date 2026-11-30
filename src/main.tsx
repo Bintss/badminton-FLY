@@ -4,6 +4,11 @@ import './index.css'
 import App from './App.tsx'
 import { registerServiceWorker } from './lib/pwa'
 
+// iOS(아이패드 포함) 표시: 고무줄 스크롤 막기 등 iOS 전용 CSS에 쓴다
+if (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
+  document.documentElement.classList.add('ios')
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />

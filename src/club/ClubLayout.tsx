@@ -7,6 +7,7 @@ import { useAuth } from '../auth/AuthProvider'
 import { ListSkeleton, Page, Spinner } from '../components/ui'
 import { Sheet } from '../components/Sheet'
 import { setLastClubId } from '../lib/lastClub'
+import { useKeyboardOpen } from '../lib/useKeyboardOpen'
 import { errorMessage, supabase } from '../lib/supabase'
 import { CLUB_COLUMNS, type Club, type ClubMember } from '../lib/types'
 import { ClubLogo } from '../components/ClubLogo'
@@ -113,6 +114,7 @@ function TabBar({ clubId }: { clubId: string }) {
   const { pathname } = useLocation()
   const lastMeTap = useRef(0)
   const [switching, setSwitching] = useState(false)
+  const keyboard = useKeyboardOpen()
   const base = `/c/${clubId}`
   const rest = pathname.slice(pathname.indexOf(base) + base.length)
   const active = rest.startsWith('/board') || rest.endsWith('/board') ? 'board' : rest.startsWith('/me') || rest.startsWith('/admin') || rest.startsWith('/about') ? 'me' : 'home'
@@ -125,7 +127,12 @@ function TabBar({ clubId }: { clubId: string }) {
 
   return (
     <>
-      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-black/[0.08] bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur" aria-label="주 메뉴">
+      {/* transform-gpu: iOS에서 빠르게 스크롤할 때 반투명(blur) 고정 바가 따로 흔들리지 않게 자기 층으로 올린다
+          키보드가 떠 있으면 숨긴다 (키보드 위로 끌려 올라와 입력칸을 가리지 않게) */}
+      <nav
+        className={`fixed inset-x-0 bottom-0 z-30 transform-gpu border-t border-black/[0.08] bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur will-change-transform ${keyboard ? 'hidden' : ''}`}
+        aria-label="주 메뉴"
+      >
         <div className="mx-auto grid h-16 max-w-md grid-cols-3">
           {tabs.map(({ key, to, label, Icon }) => {
             const on = active === key
