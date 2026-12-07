@@ -92,6 +92,13 @@ export default function ClubRequestsAdminPage() {
 
   return (
     <Page title="서비스 관리" back={back}>
+      <Link to="/admin/health" className="mb-5 flex items-center justify-between rounded-2xl border border-black/[0.06] bg-white px-4 py-3.5 active:bg-floor">
+        <span>
+          <span className="block font-semibold text-ink">시스템 상태</span>
+          <span className="block text-sm text-ink-soft">앱 오류, 자동 작업, 푸시, 사용량</span>
+        </span>
+        <IconChevronLeft className="h-4 w-4 rotate-180 text-ink-faint" />
+      </Link>
       <SectionTitle>개설 신청</SectionTitle>
       <p className="mb-3 text-sm leading-relaxed text-ink-soft">승인하면 동아리가 바로 만들어지고, 신청한 사람이 첫 운영진이 돼요. 결과는 신청자에게 알림으로 가요.</p>
 

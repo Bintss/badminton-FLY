@@ -1,0 +1,60 @@
+# 매일 새벽 DB 백업 (암호화해서 GitHub Actions 아티팩트로 30일 보관)
+# 설치: 이 파일을 .github/workflows/db-backup.yml 로 옮기고, 저장소 Settings > Secrets and variables > Actions 에
+#   SUPABASE_DB_URL     Supabase 대시보드 Connect > Session pooler 의 URI (비밀번호 포함, 포트 5432)
+#                       GitHub 러너는 IPv6가 안 돼서 Direct connection 말고 Session pooler 주소를 쓴다
+#   BACKUP_PASSPHRASE   백업 파일 암호 (길게. 잃어버리면 백업을 못 연다 — 비밀번호 관리자에 따로 보관)
+# 저장소가 공개여도 파일은 암호화돼 있어서 암호 없이는 열 수 없다.
+name: DB backup
+
+on:
+  schedule:
+    - cron: '30 18 * * *'   # 매일 03:30 KST
+  workflow_dispatch:         # Actions 탭에서 바로 실행
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: pg_dump 17 설치
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17
+
+      - name: 덤프 (앱 데이터 + 로그인 계정)
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          stamp=$(TZ=Asia/Seoul date +%Y%m%d-%H%M)
+          mkdir out
+          # public: 테이블·함수·데이터 전부
+          /usr/lib/postgresql/17/bin/pg_dump "$DB_URL" --format=custom --no-owner --no-privileges \
+            --schema=public --file "out/public-$stamp.dump"
+          # 로그인 계정: 사용자 id가 앱 데이터와 이어져 있어서 같이 보관 (데이터만)
+          /usr/lib/postgresql/17/bin/pg_dump "$DB_URL" --format=custom --data-only \
+            --table=auth.users --table=auth.identities --file "out/auth-$stamp.dump"
+          ls -la out
+          echo "STAMP=$stamp" >> "$GITHUB_ENV"
+
+      - name: 암호화
+        env:
+          PASS: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          test -n "$PASS"
+          tar -C out -cf - . | gpg --batch --yes --symmetric --cipher-algo AES256 --passphrase "$PASS" -o "backup-$STAMP.tar.gpg"
+          rm -rf out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: db-backup-${{ env.STAMP }}
+          path: backup-*.tar.gpg
+          retention-days: 30
+          if-no-files-found: error

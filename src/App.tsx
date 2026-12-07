@@ -15,6 +15,7 @@ import ClubHomePage from './pages/ClubHomePage'
 import ClubsPage from './pages/ClubsPage'
 import GuidePage from './pages/GuidePage'
 import ClubRequestsAdminPage from './pages/ClubRequestsAdminPage'
+import HealthAdminPage from './pages/HealthAdminPage'
 import LoginPage from './pages/LoginPage'
 import MePage from './pages/MePage'
 import FlashNewPage from './pages/FlashNewPage'
@@ -88,6 +89,7 @@ export default function App() {
             <Route path="/clubs" element={<ClubsPage />} />
             <Route path="/join/:token" element={<JoinPage />} />
             <Route path="/admin/clubs" element={<ClubRequestsAdminPage />} />
+            <Route path="/admin/health" element={<HealthAdminPage />} />
             <Route path="/c/:clubId" element={<ClubLayout />}>
               <Route index element={<ClubHomePage />} />
               <Route path="me" element={<MePage />} />

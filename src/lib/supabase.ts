@@ -96,8 +96,17 @@ const ERROR_MESSAGES: Record<string, string> = {
   scheduled_order_locked: '대회 경기 순서는 대진표 순서를 따라요.',
 }
 
+// 목록에 없는(예상 못한) 서버 오류는 오류 기록으로도 보낸다 (errorReport가 연결)
+let onUnexpected: ((err: unknown) => void) | null = null
+export function setUnexpectedErrorHandler(fn: (err: unknown) => void) {
+  onUnexpected = fn
+}
+
 /** RPC 에러를 사용자에게 보여줄 문장으로 바꾼다. */
 export function errorMessage(err: unknown): string {
   const msg = typeof err === 'object' && err && 'message' in err ? String((err as { message: unknown }).message) : String(err)
-  return ERROR_MESSAGES[msg] ?? `문제가 생겼어요: ${msg}`
+  const known = ERROR_MESSAGES[msg]
+  if (known) return known
+  onUnexpected?.(err)
+  return `문제가 생겼어요: ${msg}`
 }

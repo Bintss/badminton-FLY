@@ -9,5 +9,11 @@ export default defineConfig(({ mode }) => {
   return {
     base: env.VITE_BASE_PATH || '/',
     plugins: [react(), tailwindcss()],
+    // 오류 기록에 붙는 앱 버전: GitHub Actions 빌드면 커밋 앞 7자리, 아니면 빌드 시각
+    define: {
+      'import.meta.env.VITE_APP_VERSION': JSON.stringify(
+        (process.env.GITHUB_SHA ?? '').slice(0, 7) || new Date().toISOString().slice(0, 16).replace('T', ' '),
+      ),
+    },
   }
 })

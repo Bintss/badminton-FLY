@@ -28,8 +28,9 @@ grant execute on all functions in schema pg_temp to authenticated;
 
 -- ── 함수 노출 (운영 DB와 같은 기본 권한에서) ────────────────────
 select pg_temp.ok((select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-                    where n.nspname = 'public' and has_function_privilege('anon', p.oid, 'execute')) = 0,
-  '로그인 안 한 사용자(anon)가 부를 수 있는 함수 없음');
+                    where n.nspname = 'public' and has_function_privilege('anon', p.oid, 'execute')
+                      and p.proname <> 'log_client_error') = 0,   -- 로그인 화면 오류도 모으려고 이것만 허용 (횟수 제한 있음)
+  '로그인 안 한 사용자(anon)가 부를 수 있는 함수 없음 (오류 기록 제외)');
 select pg_temp.ok((select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
                     where n.nspname = 'public' and p.prosecdef and p.proconfig is null) = 0,
   'security definer 함수는 모두 search_path 고정');
