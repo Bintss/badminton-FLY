@@ -99,6 +99,7 @@ export default function MePage() {
               sub={pendingCount > 0 ? undefined : '가입 승인, 운영진 지정'}
               badge={pendingCount > 0 ? <Badge tone="shuttle">가입 신청 {pendingCount}</Badge> : undefined}
             />
+            <MenuRow to={`/c/${club.id}/admin/attendance`} label="참석 기록" sub="회원별 취소·당일 취소·도착 기록 없음" />
           </List>
         </>
       )}

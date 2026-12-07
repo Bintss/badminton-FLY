@@ -15,6 +15,7 @@ import ClubHomePage from './pages/ClubHomePage'
 import ClubsPage from './pages/ClubsPage'
 import GuidePage from './pages/GuidePage'
 import ClubRequestsAdminPage from './pages/ClubRequestsAdminPage'
+import AttendanceAdminPage from './pages/AttendanceAdminPage'
 import HealthAdminPage from './pages/HealthAdminPage'
 import LoginPage from './pages/LoginPage'
 import MePage from './pages/MePage'
@@ -104,6 +105,7 @@ export default function App() {
               <Route path="s/:sessionId/board" element={<BoardPage />} />
               <Route path="s/:sessionId/tournament" element={<TournamentPage />} />
               <Route path="admin/members" element={<MembersAdminPage />} />
+              <Route path="admin/attendance" element={<AttendanceAdminPage />} />
               <Route path="admin/templates" element={<TemplatesAdminPage />} />
             </Route>
           </Route>

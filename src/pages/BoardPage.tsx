@@ -331,10 +331,8 @@ export default function BoardPage() {
               onChanged={load}
             />
           ) : (
-            // 자율 경기: 대기 경기는 참석자 아래(폰). 가로 화면에서는 코트 아래
-            <div className="hidden md:block">
-              <Queue queued={queued} nameOf={nameOf} canOperate={operating} onChanged={load} />
-            </div>
+            // 자율 경기: 대기 경기는 코트 바로 아래 (다음에 누가 들어가는지 먼저 보이게)
+            <Queue queued={queued} nameOf={nameOf} canOperate={operating} onChanged={load} />
           )}
         </div>
         <div>
@@ -348,11 +346,6 @@ export default function BoardPage() {
             myUid={uid}
             onChanged={load}
           />
-          {!tMode && (
-            <div className="mt-6 md:hidden">
-              <Queue queued={queued} nameOf={nameOf} canOperate={operating} onChanged={load} />
-            </div>
-          )}
         </div>
       </div>
     </Page>
@@ -621,56 +614,70 @@ function Queue({
   }
 
   return (
-    <section>
-      <SectionTitle right={queued.length > 0 ? '코트가 비면 위에서부터 들어가요' : undefined}>
-        대기 경기 <span className="score text-[17px]">{queued.length}</span>
-      </SectionTitle>
+    <section className="mb-6 mt-4">
       {queued.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-black/15 px-4 py-4 text-center text-sm text-ink-soft">
-          대기 중인 경기가 없어요. 참석자에서 4명을 골라 만들어요.
+        <p className="rounded-xl bg-black/[0.035] px-3 py-2.5 text-sm text-ink-soft">
+          <span className="font-semibold text-ink">대기 경기 없음</span> · 아래 이름표에서 4명을 골라 만들어요
         </p>
       ) : (
-        <List>
-          {queued.map((m, i) => (
-            <div key={m.id} className="flex items-center gap-2 px-3 py-2.5">
-              <span className="score w-6 shrink-0 text-center text-[20px] font-semibold text-court-600">{i + 1}</span>
-              <span className="min-w-0 flex-1 text-[15px] leading-snug text-ink">
-                <span className="whitespace-nowrap">{teamsOf(m.match_players)[0].map(nameOf).join(', ')}</span>{' '}
-                <span className="px-0.5 text-xs font-bold text-ink-faint">vs</span>{' '}
-                <span className="whitespace-nowrap">{teamsOf(m.match_players)[1].map(nameOf).join(', ')}</span>
-              </span>
-              {canOperate && (
-                <div className="flex shrink-0 items-center gap-1">
-                  <button
-                    className="flex h-10 w-10 items-center justify-center rounded-lg bg-black/[0.05] text-ink-soft disabled:opacity-30"
-                    disabled={busy || i === 0}
-                    onClick={() => void run(() => supabase.rpc('move_match', { p_match: m.id, p_direction: -1 }))}
-                    aria-label={`${i + 1}번 경기 위로`}
-                  >
-                    <IconUp />
-                  </button>
-                  <button
-                    className="flex h-10 w-10 items-center justify-center rounded-lg bg-black/[0.05] text-ink-soft disabled:opacity-30"
-                    disabled={busy || i === queued.length - 1}
-                    onClick={() => void run(() => supabase.rpc('move_match', { p_match: m.id, p_direction: 1 }))}
-                    aria-label={`${i + 1}번 경기 아래로`}
-                  >
-                    <IconDown />
-                  </button>
-                  <ConfirmButton
-                    label={<IconX />}
-                    ariaLabel={`${i + 1}번 경기 삭제`}
-                    confirmLabel="삭제"
-                    className="h-10 w-10 bg-black/[0.05] text-ink-soft"
-                    armedClassName="h-10 px-3 bg-danger text-white text-sm"
-                    disabled={busy}
-                    onConfirm={() => void run(() => supabase.rpc('cancel_match', { p_match: m.id }), '대기 경기를 삭제했어요')}
-                  />
-                </div>
-              )}
-            </div>
-          ))}
-        </List>
+        <div className="overflow-hidden rounded-2xl border border-court-200 bg-court-50/60">
+          <p className="flex items-baseline justify-between px-3 pt-2.5 text-[13px] font-semibold text-court-700">
+            <span>
+              대기 경기 <span className="score text-[17px]">{queued.length}</span>
+            </span>
+            <span className="text-xs font-medium text-court-700/80">코트가 비면 위에서부터 들어가요</span>
+          </p>
+          <ol className="divide-y divide-court-200/60">
+            {queued.map((m, i) => {
+              const [t1, t2] = teamsOf(m.match_players)
+              return (
+                <li key={m.id} className={`flex items-center gap-2 px-3 py-2 ${i === 0 ? 'bg-white' : ''}`}>
+                  <span className="flex w-8 shrink-0 flex-col items-center leading-none">
+                    {i === 0 ? (
+                      <span className="rounded bg-court-600 px-1 py-0.5 text-[11px] font-bold text-white">다음</span>
+                    ) : (
+                      <span className="score text-[18px] font-semibold text-court-600">{i + 1}</span>
+                    )}
+                  </span>
+                  <span className={`min-w-0 flex-1 leading-snug ${i === 0 ? 'text-[15px] font-semibold text-ink' : 'text-[14px] text-ink'}`}>
+                    <span className="whitespace-nowrap">{t1.map(nameOf).join(', ')}</span>{' '}
+                    <span className="px-0.5 text-xs font-bold text-ink-faint">vs</span>{' '}
+                    <span className="whitespace-nowrap">{t2.map(nameOf).join(', ')}</span>
+                  </span>
+                  {canOperate && (
+                    <div className="flex shrink-0 items-center gap-1">
+                      <button
+                        className="flex h-8 w-8 items-center justify-center rounded-lg bg-black/[0.05] text-ink-soft disabled:opacity-30"
+                        disabled={busy || i === 0}
+                        onClick={() => void run(() => supabase.rpc('move_match', { p_match: m.id, p_direction: -1 }))}
+                        aria-label={`${i + 1}번 경기 위로`}
+                      >
+                        <IconUp />
+                      </button>
+                      <button
+                        className="flex h-8 w-8 items-center justify-center rounded-lg bg-black/[0.05] text-ink-soft disabled:opacity-30"
+                        disabled={busy || i === queued.length - 1}
+                        onClick={() => void run(() => supabase.rpc('move_match', { p_match: m.id, p_direction: 1 }))}
+                        aria-label={`${i + 1}번 경기 아래로`}
+                      >
+                        <IconDown />
+                      </button>
+                      <ConfirmButton
+                        label={<IconX />}
+                        ariaLabel={`${i + 1}번 경기 삭제`}
+                        confirmLabel="삭제"
+                        className="h-8 w-8 bg-black/[0.05] text-ink-soft"
+                        armedClassName="h-8 px-2.5 bg-danger text-white text-sm"
+                        disabled={busy}
+                        onConfirm={() => void run(() => supabase.rpc('cancel_match', { p_match: m.id }), '대기 경기를 삭제했어요')}
+                      />
+                    </div>
+                  )}
+                </li>
+              )
+            })}
+          </ol>
+        </div>
       )}
     </section>
   )

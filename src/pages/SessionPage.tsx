@@ -5,6 +5,7 @@ import { useClub } from '../club/ClubLayout'
 import { ConfirmButton } from '../components/ConfirmButton'
 import { Field, Input } from '../components/form'
 import { GenderMark, GenderToggle } from '../components/GenderToggle'
+import { AttendanceLogCard } from '../components/AttendanceLog'
 import { GuestCapacityField } from '../components/GuestCapacityField'
 import { LevelSelect, type Level } from '../components/LevelPicker'
 import { IconChevronLeft, IconChevronRight, IconCourt, IconShare } from '../components/icons'
@@ -374,6 +375,9 @@ export default function SessionPage() {
           </div>
         )
       })}
+
+      {/* 운영진: 노쇼·당일 취소를 볼 수 있게 신청·취소·도착 기록 */}
+      {((isAdmin && hostSide) || partnerAdmin) && <AttendanceLogCard sessionId={s.id} tz={tz} refreshKey={regs.map((r) => `${r.id}:${r.status}`).join(',')} />}
     </Page>
   )
 }
