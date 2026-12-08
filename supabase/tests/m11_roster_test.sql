@@ -53,7 +53,7 @@ select pg_temp.as_user(pg_temp.u(2));
 select pg_temp.fails(format($$select roster_add_member('%s', '%s')$$, :'S', pg_temp.u(7)), 'forbidden', '일반 회원은 명단 추가 불가');
 select pg_temp.fails(format($$select roster_add_guest('%s', '게스트', 'M', 'C조')$$, :'S'), 'forbidden', '일반 회원은 게스트 미리 추가 불가');
 select pg_temp.as_user(pg_temp.u(1));
-select pg_temp.fails(format($$select roster_add_member('%s', '%s')$$, :'N', pg_temp.u(7)), 'not_tournament', '일반 운동은 명단 관리 대상 아님');
+-- 일반 운동도 운영진 명단 관리 가능 (20261208010000) → m26에서 확인
 select pg_temp.fails(format($$select roster_add_member('%s', '%s')$$, :'S', pg_temp.u(9)), 'not_member', '동아리 회원이 아니면 추가 불가');
 select pg_temp.fails(format($$select roster_add_member('%s', '%s')$$, :'S', pg_temp.u(2)), 'already_registered', '이미 확정된 사람은 다시 추가 불가');
 

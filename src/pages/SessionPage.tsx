@@ -6,6 +6,7 @@ import { ConfirmButton } from '../components/ConfirmButton'
 import { Field, Input } from '../components/form'
 import { GenderMark, GenderToggle } from '../components/GenderToggle'
 import { AttendanceLogCard } from '../components/AttendanceLog'
+import { Sheet } from '../components/Sheet'
 import { GuestCapacityField } from '../components/GuestCapacityField'
 import { LevelSelect, type Level } from '../components/LevelPicker'
 import { IconChevronLeft, IconChevronRight, IconCourt, IconShare } from '../components/icons'
@@ -46,6 +47,7 @@ export default function SessionPage() {
   // 교류전: 두 동아리 이름, 참석자 급수(상대 회원 것도)
   const [clubNames, setClubNames] = useState<Record<string, string>>({})
   // 급수·성별: 회원·게스트·교류전 상대 회원 모두 (신청 단위)
+  const [rosterManage, setRosterManage] = useState(false)
   const [meta, setMeta] = useState<Record<string, { level?: string; gender?: 'M' | 'F' }>>({})
   const [loaded, setLoaded] = useState(false)
 
@@ -229,6 +231,9 @@ export default function SessionPage() {
     (s.kind === 'normal' || s.tournament_state === 'draft') &&
     (canManage || partnerAdmin ? phase !== 'canceled' && phase !== 'ended' : phase === 'open' || phase === 'full')
   const boardOpen = phase !== 'canceled' && now >= Date.parse(s.starts_at) - 3 * 3600_000 && now < Date.parse(s.ends_at) + 3 * 3600_000
+  // 명단 직접 관리 (운영진. 교류전 상대 운영진은 자기 편만)
+  const rosterAdmin = ((isAdmin && hostSide) || partnerAdmin) && phase !== 'canceled'
+  const canEditReg = (r: RegistrationRow) => rosterAdmin && (hostSide || sideOfReg(r) === club.id)
   // 대진판을 조작하는 사람(운영진·연 사람·참석 확정자)에게만 진한 버튼
   const boardMain = canManage || partnerAdmin || myReg?.status === 'confirmed'
   // 대진표 카드. 대회 당일엔 코트 현황(대진판)과 같이 떠서 설명 줄로 둘을 구분한다
@@ -337,6 +342,8 @@ export default function SessionPage() {
         <PartnerCapacityCard s={s} clubName={club.name} onChanged={load} />
       )}
 
+      {rosterAdmin && <RosterBar s={s} manage={rosterManage} setManage={setRosterManage} regs={regs} clubId={club.id} onChanged={load} />}
+
       {(exchange && s.partner_club_id ? [mySide, mySide === s.club_id ? s.partner_club_id : s.club_id] : [s.club_id]).map((side) => {
         const sideConfirmed = confirmed.filter((r) => sideOfReg(r) === side)
         const sideWait = waitlist.filter((r) => sideOfReg(r) === side)
@@ -355,7 +362,15 @@ export default function SessionPage() {
             ) : (
               <List>
                 {sideConfirmed.map((r) => (
-                  <PersonRow key={r.id} index={(exchange ? sideOrder : orderOf).get(r.id) ?? null} r={r} level={levelOf(r)} gender={genderOf(r)} me={r.user_id === uid} />
+                  <PersonRow
+                    key={r.id}
+                    index={(exchange ? sideOrder : orderOf).get(r.id) ?? null}
+                    r={r}
+                    level={levelOf(r)}
+                    gender={genderOf(r)}
+                    me={r.user_id === uid}
+                    action={rosterManage && canEditReg(r) ? <RosterActions r={r} onChanged={load} /> : undefined}
+                  />
                 ))}
               </List>
             )}
@@ -367,7 +382,15 @@ export default function SessionPage() {
                 </SectionTitle>
                 <List>
                   {sideWait.map((r, i) => (
-                    <PersonRow key={r.id} index={i + 1} r={r} level={levelOf(r)} gender={genderOf(r)} me={r.user_id === uid} />
+                    <PersonRow
+                      key={r.id}
+                      index={i + 1}
+                      r={r}
+                      level={levelOf(r)}
+                      gender={genderOf(r)}
+                      me={r.user_id === uid}
+                      action={rosterManage && canEditReg(r) ? <RosterActions r={r} s={s} onChanged={load} /> : undefined}
+                    />
                   ))}
                 </List>
               </>
@@ -411,7 +434,22 @@ function PartnerCapacityCard({ s, clubName, onChanged }: { s: SessionOverview; c
   )
 }
 
-function PersonRow({ index, r, level, gender, me }: { index: number | null; r: RegistrationRow; level?: string; gender?: 'M' | 'F'; me: boolean }) {
+function PersonRow({
+  index,
+  r,
+  level,
+  gender,
+  me,
+  action,
+}: {
+  index: number | null
+  r: RegistrationRow
+  level?: string
+  gender?: 'M' | 'F'
+  me: boolean
+  /** 운영진 명단 관리 버튼 */
+  action?: React.ReactNode
+}) {
   const name = r.kind === 'guest' ? r.guest_name : r.profiles?.display_name
   return (
     <div className={`flex items-center justify-between gap-2 px-4 py-3 ${me ? 'bg-court-50' : ''}`}>
@@ -429,8 +467,145 @@ function PersonRow({ index, r, level, gender, me }: { index: number | null; r: R
           {r.kind === 'guest' && r.adder?.display_name && <span className="block truncate text-xs text-ink-faint">{r.adder.display_name}님 손님</span>}
         </span>
       </div>
-      {r.late_eta && <span className="shrink-0 text-sm font-medium text-shuttle-800">늦참 {trimSeconds(r.late_eta)}</span>}
+      {r.late_eta && !action && <span className="shrink-0 text-sm font-medium text-shuttle-800">늦참 {trimSeconds(r.late_eta)}</span>}
+      {action}
     </div>
+  )
+}
+
+/** 운영진: 명단 관리 켜기 + 회원 대신 확정 */
+function RosterBar({
+  s,
+  manage,
+  setManage,
+  regs,
+  clubId,
+  onChanged,
+}: {
+  s: SessionOverview
+  manage: boolean
+  setManage: (v: boolean) => void
+  regs: RegistrationRow[]
+  clubId: string
+  onChanged: () => Promise<void>
+}) {
+  const toast = useToast()
+  const [picker, setPicker] = useState(false)
+  const [members, setMembers] = useState<{ user_id: string; name: string }[] | null>(null)
+  const [q, setQ] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    if (!picker || members) return
+    void supabase
+      .from('club_members')
+      .select('user_id, profiles!club_members_user_id_fkey(display_name)')
+      .eq('club_id', clubId)
+      .eq('status', 'approved')
+      .then(({ data }) =>
+        setMembers(
+          ((data ?? []) as unknown as { user_id: string; profiles: { display_name: string } | null }[])
+            .map((m) => ({ user_id: m.user_id, name: m.profiles?.display_name ?? '이름 없음' }))
+            .sort((a, b) => a.name.localeCompare(b.name, 'ko')),
+        ),
+      )
+  }, [picker, members, clubId])
+
+  const active = new Set(regs.filter((r) => r.kind === 'member' && r.status !== 'canceled').map((r) => r.user_id))
+  const candidates = (members ?? []).filter((m) => !active.has(m.user_id) && m.name.includes(q.trim()))
+
+  const add = async (m: { user_id: string; name: string }) => {
+    setBusy(true)
+    const { error } = await supabase.rpc('roster_add_member', { p_session: s.id, p_user: m.user_id })
+    setBusy(false)
+    if (error) return toast.error(errorMessage(error))
+    toast.success(`${m.name}님을 참석 확정했어요`)
+    await onChanged()
+  }
+
+  return (
+    <div className="mt-6 flex items-center justify-between gap-2">
+      <p className="text-sm text-ink-soft">{manage ? '이름 옆 버튼으로 불참 처리·확정해요.' : '운영진은 참석 명단을 직접 바꿀 수 있어요.'}</p>
+      <span className="flex shrink-0 gap-1.5">
+        {manage && (
+          <Button variant="secondary" className="h-9 px-3 text-sm" onClick={() => setPicker(true)}>
+            회원 추가
+          </Button>
+        )}
+        <button
+          type="button"
+          onClick={() => setManage(!manage)}
+          className={`h-9 rounded-full px-3.5 text-sm font-semibold ${manage ? 'bg-ink text-white' : 'bg-black/[0.05] text-ink-soft'}`}
+        >
+          {manage ? '관리 끝내기' : '인원 관리'}
+        </button>
+      </span>
+      {picker && (
+        <Sheet title="회원 대신 참석 확정" onClose={() => setPicker(false)}>
+          <div className="p-4">
+            <p className="mb-2 text-sm text-ink-soft">단톡방 등으로 참석한다고 한 회원을 바로 확정해요. 정원이 차 있으면 정원을 1명 늘려요.</p>
+            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="이름 검색" aria-label="이름 검색" className="!mt-0" />
+            <ul className="mt-2 max-h-[50vh] divide-y divide-black/[0.05] overflow-y-auto">
+              {!members ? (
+                <li className="py-4 text-center text-sm text-ink-faint">불러오는 중</li>
+              ) : candidates.length === 0 ? (
+                <li className="py-4 text-center text-sm text-ink-faint">추가할 회원이 없어요</li>
+              ) : (
+                candidates.map((m) => (
+                  <li key={m.user_id} className="flex items-center justify-between py-2">
+                    <span className="font-medium text-ink">{m.name}</span>
+                    <Button variant="secondary" className="h-9 px-3 text-sm" disabled={busy} onClick={() => void add(m)}>
+                      확정
+                    </Button>
+                  </li>
+                ))
+              )}
+            </ul>
+          </div>
+        </Sheet>
+      )}
+    </div>
+  )
+}
+
+/** 운영진: 한 사람 불참 처리(참석 취소) / 대기자 확정 */
+function RosterActions({ r, s, onChanged }: { r: RegistrationRow; s?: SessionOverview; onChanged: () => Promise<void> }) {
+  const toast = useToast()
+  const [busy, setBusy] = useState(false)
+  const name = r.kind === 'guest' ? r.guest_name : r.profiles?.display_name
+  const remove = async () => {
+    setBusy(true)
+    const { error } = await supabase.rpc('roster_remove', { p_registration: r.id })
+    setBusy(false)
+    if (error) return toast.error(errorMessage(error))
+    toast.info(`${name}님 불참 처리했어요${r.status === 'confirmed' ? '. 대기자가 있으면 1번이 확정돼요' : ''}`)
+    await onChanged()
+  }
+  const confirm = async () => {
+    if (!s || !r.user_id) return
+    setBusy(true)
+    const { error } = await supabase.rpc('roster_add_member', { p_session: s.id, p_user: r.user_id })
+    setBusy(false)
+    if (error) return toast.error(errorMessage(error))
+    toast.success(`${name}님을 확정했어요. 정원이 차 있으면 정원을 1명 늘렸어요`)
+    await onChanged()
+  }
+  return (
+    <span className="flex shrink-0 items-center gap-1">
+      {r.status === 'waitlisted' && r.kind === 'member' && (
+        <Button variant="secondary" className="h-9 px-2.5 text-sm" disabled={busy} onClick={() => void confirm()}>
+          확정
+        </Button>
+      )}
+      <ConfirmButton
+        label="불참"
+        confirmLabel="불참 처리"
+        className="h-9 border border-black/10 bg-white px-2.5 text-sm text-ink-soft"
+        armedClassName="h-9 bg-danger px-2.5 text-sm text-white"
+        disabled={busy}
+        onConfirm={() => void remove()}
+      />
+    </span>
   )
 }
 
