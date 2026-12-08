@@ -10,6 +10,7 @@ import { Sheet } from '../components/Sheet'
 import { GuestCapacityField } from '../components/GuestCapacityField'
 import { LevelSelect, type Level } from '../components/LevelPicker'
 import { IconChevronLeft, IconChevronRight, IconCourt, IconShare } from '../components/icons'
+import { ProfilePrompt } from '../components/ProfilePrompt'
 import { useToast } from '../components/toast'
 import { Badge, Button, Card, Empty, List, Page, SectionTitle, Skeleton } from '../components/ui'
 import { DEFAULT_TZ, formatDateTime, formatTime, toDateInput, toTimeInput, trimSeconds, zonedToIso } from '../lib/datetime'
@@ -771,6 +772,8 @@ function ActionCard({
   const [latency, setLatency] = useState<number | null>(null)
   const [confirmCancel, setConfirmCancel] = useState(false)
   const [myTournamentGames, setMyTournamentGames] = useState(0)
+  /** 방금 신청함: 성별·급수가 비어 있으면 채워 달라고 한다 */
+  const [justRegistered, setJustRegistered] = useState(false)
 
   // 대진이 공개된 대회에서 취소하려 하면, 내가 든 시작 전 대회 경기 수를 알려준다
   const askCancel = async () => {
@@ -797,6 +800,7 @@ function ActionCard({
       return
     }
     setLatency(ms)
+    setJustRegistered(true)
     const row = (Array.isArray(data) ? data[0] : data) as { status: string; queue_position: number } | undefined
     if (row) toast.success(row.status === 'confirmed' ? `참석 확정, ${row.queue_position}번째예요. 늦게 오면 도착 시각을 남겨주세요` : `대기 ${row.queue_position}번으로 신청했어요`)
     await onChanged()
@@ -836,6 +840,7 @@ function ActionCard({
   if (myReg) {
     const isConfirmed = myReg.status === 'confirmed'
     return (
+      <>
       <Card className={isConfirmed ? 'border-court-200 bg-court-50' : 'border-shuttle-400/40 bg-shuttle-100/60'}>
         <p className={`text-[13px] font-bold ${isConfirmed ? 'text-court-700' : 'text-shuttle-800'}`}>{isConfirmed ? '참석 확정' : '대기 중'}</p>
         <p className="mt-0.5 flex items-baseline gap-1 text-ink">
@@ -877,6 +882,8 @@ function ActionCard({
           </>
         )}
       </Card>
+      {justRegistered && <ProfilePrompt always className="mt-3" />}
+      </>
     )
   }
 

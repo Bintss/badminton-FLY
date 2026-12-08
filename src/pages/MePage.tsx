@@ -174,7 +174,7 @@ function NotificationPrefs({ isAdmin }: { isAdmin: boolean }) {
   if (!muted) return null
   return (
     <List className="mt-3">
-      {NOTIFICATION_KINDS.filter((k) => isAdmin || k.kind !== 'join_request').map((k) => {
+      {NOTIFICATION_KINDS.filter((k) => isAdmin || (k.kind !== 'join_request' && k.kind !== 'promoted_late')).map((k) => {
         const on = !muted.has(k.kind)
         return (
           <label key={k.kind} className="flex cursor-pointer items-center justify-between gap-3 px-4 py-3">

@@ -406,6 +406,23 @@ function Courts({
   const toast = useToast()
   const [busy, setBusy] = useState<string | null>(null)
   const [scoring, setScoring] = useState<MatchRow | null>(null)
+  /** 방금 끝낸 자율 경기: 서버는 2분까지 되돌릴 수 있지만 화면에는 90초만 보여준다 (시계 차이 여유) */
+  const [undo, setUndo] = useState<{ id: string; court: number | null } | null>(null)
+  useEffect(() => {
+    if (!undo) return
+    const t = window.setTimeout(() => setUndo(null), 90_000)
+    return () => window.clearTimeout(t)
+  }, [undo])
+  const undoFinish = async () => {
+    if (!undo) return
+    setBusy('undo')
+    const { error } = await supabase.rpc('undo_finish_match', { p_match: undo.id })
+    if (error) toast.error(errorMessage(error))
+    else toast.info(`코트 ${undo.court} 경기를 다시 진행 중으로 돌렸어요`)
+    setUndo(null)
+    await onChanged()
+    setBusy(null)
+  }
 
   /** 대회 경기 종료 + 점수. 실패하면 창에 보여줄 문구 */
   const finishScheduled = async (m: MatchRow, kind: ScoreKind, a: number | null, b: number | null): Promise<string | null> => {
@@ -425,8 +442,10 @@ function Courts({
     setBusy(m.id)
     const { data, error } = await supabase.rpc(rpc, { p_match: m.id })
     if (error) toast.error(errorMessage(error))
-    else if (rpc === 'finish_match') toast.success(data ? `코트 ${m.court_no} 종료, 다음 경기가 들어갔어요` : `코트 ${m.court_no} 종료`)
-    else toast.info(`코트 ${m.court_no} 경기를 취소했어요`)
+    else if (rpc === 'finish_match') {
+      toast.success(data ? `코트 ${m.court_no} 종료, 다음 경기가 들어갔어요` : `코트 ${m.court_no} 종료`)
+      setUndo({ id: m.id, court: m.court_no })
+    } else toast.info(`코트 ${m.court_no} 경기를 취소했어요`)
     await onChanged()
     setBusy(null)
   }
@@ -450,6 +469,24 @@ function Courts({
 
   return (
     <>
+    {undo && (
+      <div className="mb-2 flex items-center justify-between gap-2 rounded-xl bg-ink px-3 py-2 text-[14px] text-white">
+        <span>코트 {undo.court} 경기를 끝냈어요</span>
+        <span className="flex items-center gap-1">
+          <button
+            type="button"
+            disabled={busy === 'undo'}
+            onClick={() => void undoFinish()}
+            className="rounded-lg bg-white/15 px-3 py-1.5 font-semibold disabled:opacity-50"
+          >
+            잘못 눌렀어요, 되돌리기
+          </button>
+          <button type="button" aria-label="닫기" onClick={() => setUndo(null)} className="p-1.5 text-white/70">
+            <IconX className="h-4 w-4" />
+          </button>
+        </span>
+      </div>
+    )}
     <div className="mb-2 flex items-center justify-between">
       <span className="text-[13px] font-semibold text-ink-soft">
         코트 <span className="score text-[16px] text-ink">{openCount}</span>

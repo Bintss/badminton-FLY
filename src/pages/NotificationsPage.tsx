@@ -20,6 +20,9 @@ const KIND_LABEL: Record<string, string> = {
   club_deleted: '동아리 삭제',
   exchange_invite: '교류전 초대',
   exchange_reply: '교류전 응답',
+  promoted: '참석 확정',
+  promoted_late: '직전 확정',
+  session_changed: '운동 변경',
 }
 
 function ago(iso: string) {

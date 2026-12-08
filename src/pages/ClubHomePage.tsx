@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useClub } from '../club/ClubLayout'
+import { ProfilePrompt } from '../components/ProfilePrompt'
 import { PushCard } from '../components/PushCard'
 import { IconChevronDown, IconPlus } from '../components/icons'
 import { useToast } from '../components/toast'
@@ -193,6 +194,7 @@ export default function ClubHomePage() {
           <PushCard compact onDismiss={hidePushPrompt} />
         </div>
       )}
+      <ProfilePrompt className="mb-3" />
       {invites.map((inv) => (
         <div key={inv.id} className="mb-3 rounded-2xl border border-court-200 bg-court-50 p-4">
           <p className="text-[13px] font-bold text-court-700">교류전 초대</p>

@@ -100,7 +100,10 @@ export const NOTIFICATION_KINDS = [
   { kind: 'vote_soon', label: '투표 10분 전', hint: '선착순 투표가 열리기 10분 전' },
   { kind: 'court_assigned', label: '코트 배정', hint: '내 경기가 코트에 들어갔을 때' },
   { kind: 'court_next', label: '코트 대기 (자체대회)', hint: '내 경기가 그 코트의 바로 다음 차례일 때' },
+  { kind: 'promoted', label: '대기 → 참석 확정', hint: '대기하던 운동에 자리가 나서 확정됐을 때' },
+  { kind: 'session_changed', label: '운동 변경·취소', hint: '신청한 운동의 시간·장소가 바뀌거나 취소됐을 때' },
   { kind: 'join_approved', label: '가입 승인', hint: '동아리 가입이 승인됐을 때' },
   { kind: 'join_request', label: '가입 신청 (운영진)', hint: '누군가 가입을 신청했을 때' },
+  { kind: 'promoted_late', label: '직전 확정 (운영진)', hint: '운동 3시간 안에 대기에서 확정된 사람이 있을 때' },
 ] as const
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number]['kind']
