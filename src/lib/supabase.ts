@@ -27,6 +27,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   not_pending: '이미 처리된 신청이에요.',
   not_member: '동아리 회원이 아니에요.',
   fixed_over_capacity: '고정 참석자가 정원보다 많아요.',
+  not_here: '도착해서 게임판에 있는 사람만 휴식할 수 있어요.',
   playing_now: '지금 경기 중이에요. 경기가 끝난 뒤에 해 주세요.',
   court_in_use: '없애려는 코트에서 경기 중이에요. 경기가 끝난 뒤에 줄여 주세요.',
   invalid_court: '코트 번호가 맞지 않아요.',

@@ -35,6 +35,10 @@ interface PlayerStat {
   is_playing: boolean
   queued_count: number
   left_at: string | null
+  /** 휴식 중 (레슨·잠깐 쉼). 이 사람이 든 대기 경기는 코트에 안 들어간다 */
+  rest_at: string | null
+  /** 1회 게스트: 경기 하나만 치고 빠지는 이름 없는 게스트 */
+  temp_guest: boolean
 }
 
 interface MatchRow {
@@ -332,7 +336,7 @@ export default function BoardPage() {
             />
           ) : (
             // 자율 경기: 대기 경기는 코트 바로 아래 (다음에 누가 들어가는지 먼저 보이게)
-            <Queue queued={queued} nameOf={nameOf} canOperate={operating} onChanged={load} />
+            <Queue queued={queued} nameOf={nameOf} resting={new Set(players.filter((p) => p.rest_at).map((p) => p.registration_id))} canOperate={operating} onChanged={load} />
           )}
         </div>
         <div>
@@ -630,11 +634,14 @@ function Courts({
 function Queue({
   queued,
   nameOf,
+  resting,
   canOperate,
   onChanged,
 }: {
   queued: MatchRow[]
   nameOf: (id: string) => string
+  /** 휴식 중인 사람 (그 사람이 든 경기는 건너뛴다) */
+  resting: Set<string>
   canOperate: boolean
   onChanged: () => Promise<void>
 }) {
@@ -667,6 +674,15 @@ function Queue({
           <ol className="divide-y divide-court-200/60">
             {queued.map((m, i) => {
               const [t1, t2] = teamsOf(m.match_players)
+              const restIn = m.match_players.some((p) => resting.has(p.registration_id))
+              const who = (ids: string[]) =>
+                ids.map((id, k) => (
+                  <span key={id}>
+                    {k > 0 && ', '}
+                    {nameOf(id)}
+                    {resting.has(id) && <span className="text-[11px] font-semibold text-shuttle-800">(휴식)</span>}
+                  </span>
+                ))
               return (
                 <li key={m.id} className={`flex items-center gap-2 px-3 py-2 ${i === 0 ? 'bg-white' : ''}`}>
                   <span className="flex w-8 shrink-0 flex-col items-center leading-none">
@@ -677,9 +693,10 @@ function Queue({
                     )}
                   </span>
                   <span className={`min-w-0 flex-1 leading-snug ${i === 0 ? 'text-[15px] font-semibold text-ink' : 'text-[14px] text-ink'}`}>
-                    <span className="whitespace-nowrap">{t1.map(nameOf).join(', ')}</span>{' '}
+                    <span className="whitespace-nowrap">{who(t1)}</span>{' '}
                     <span className="px-0.5 text-xs font-bold text-ink-faint">vs</span>{' '}
-                    <span className="whitespace-nowrap">{t2.map(nameOf).join(', ')}</span>
+                    <span className="whitespace-nowrap">{who(t2)}</span>
+                    {restIn && <span className="block text-[11px] font-medium text-shuttle-800">휴식 중인 사람이 있어서 복귀할 때까지 건너뛰어요</span>}
                   </span>
                   {canOperate && (
                     <div className="flex shrink-0 items-center gap-1">
@@ -854,22 +871,32 @@ function Players({
 
   const isLeft = (p: Player) => !!p.left_at
   const isAway = (p: Player) => p.restMin === null && !isLeft(p)
-  const isIdle = (p: Player) => p.restMin !== null && !p.is_playing && p.queued_count === 0
-  // 쉬는 사람(경기 만들 사람) → 경기 중·대기 → 아직 안 옴. 퇴근한 사람은 접어 둔다
+  /** 휴식 중이고 지금 경기는 안 하는 사람 (경기 중에 휴식을 누르면 그 경기가 끝난 뒤부터) */
+  const isResting = (p: Player) => !!p.rest_at && !isLeft(p) && !p.is_playing
+  const isIdle = (p: Player) => p.restMin !== null && !p.is_playing && p.queued_count === 0 && !p.rest_at
+  // 쉬는 사람(경기 만들 사람) → 경기 중·대기 → 휴식 → 아직 안 옴. 퇴근한 사람은 접어 둔다
   const idle = players.filter(isIdle)
-  const busyList = players.filter((p) => p.restMin !== null && !isIdle(p))
+  const busyList = players.filter((p) => p.restMin !== null && !isIdle(p) && !isResting(p))
+  const resting = players.filter(isResting)
   const away = players.filter(isAway)
   const left = players.filter(isLeft)
   const anyManage = players.some(canManage)
 
-  // 선택한 사람이 명단에서 빠지면(참석 취소·퇴근 등) 선택에서도 뺀다
-  const valid = selectable ? selected.filter((id) => players.some((p) => p.registration_id === id && !isLeft(p))) : []
+  // 선택한 사람이 명단에서 빠지면(참석 취소·퇴근 등) 선택에서도 뺀다. temp: 로 시작하면 1회 게스트 자리
+  const isTemp = (id: string) => id.startsWith('temp:')
+  const valid = selectable ? selected.filter((id) => isTemp(id) || players.some((p) => p.registration_id === id && !isLeft(p))) : []
   const busyPeople = valid.filter((id) => {
     const p = players.find((x) => x.registration_id === id)
     return p && (p.is_playing || p.queued_count > 0)
   })
-  const arrivedCount = players.filter((p) => p.restMin !== null).length
+  // 도착 수에는 1회 게스트를 넣지 않는다
+  const regulars = players.filter((p) => !p.temp_guest)
+  const arrivedCount = regulars.filter((p) => p.restMin !== null).length
 
+  const addTemp = () => {
+    setWarned(false)
+    setSelected((cur) => (cur.length >= 4 ? cur : [...cur, `temp:${Date.now()}`]))
+  }
   const toggle = (id: string) => {
     setWarned(false)
     setSelected((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : cur.length >= 4 ? cur : [...cur, id]))
@@ -882,14 +909,21 @@ function Players({
       return
     }
     setBusy(true)
-    const { data, error } = await supabase.rpc('create_match', { p_session: sessionId, p_registrations: valid })
+    const temps = valid.filter(isTemp).length
+    const { data, error } =
+      temps > 0
+        ? await supabase.rpc('create_match_with_temp', { p_session: sessionId, p_slots: valid.map((id) => (isTemp(id) ? null : id)) })
+        : await supabase.rpc('create_match', { p_session: sessionId, p_registrations: valid })
     setBusy(false)
     if (error) {
       toast.error(errorMessage(error))
       return
     }
     const row = (Array.isArray(data) ? data[0] : data) as { status: string; court_no: number | null } | undefined
-    toast.success(row?.status === 'playing' ? `코트 ${row.court_no}에서 바로 시작해요` : '대기 경기에 추가했어요')
+    toast.success(
+      (row?.status === 'playing' ? `코트 ${row.court_no}에서 바로 시작해요` : '대기 경기에 추가했어요') +
+        (temps > 0 ? '. 1회 게스트는 경기가 끝나면 명단에서 빠져요' : ''),
+    )
     setSelected([])
     setWarned(false)
     await onChanged()
@@ -907,6 +941,14 @@ function Players({
     if (error) toast.error(errorMessage(error))
     else if (value) toast.info(`${p.name}님 퇴근${(data as number) > 0 ? `, 대기 경기 ${data}개를 취소했어요` : ''}`)
     else toast.success(`${p.name}님 복귀`)
+    await onChanged()
+  }
+
+  const setRest = async (p: Player, value: boolean) => {
+    const { error } = await supabase.rpc('set_resting', { p_registration: p.registration_id, p_rest: value })
+    if (error) toast.error(errorMessage(error))
+    else if (value) toast.info(p.is_playing ? `${p.name}님은 이 경기가 끝나면 휴식이에요` : `${p.name}님 휴식. 든 대기 경기는 복귀할 때까지 건너뛰어요`)
+    else toast.success(`${p.name}님 휴식 끝`)
     await onChanged()
   }
 
@@ -930,6 +972,7 @@ function Players({
   const tap = (p: Player) => {
     if (manage) return canManage(p) || p.user_id === myUid ? setActing(p) : toast.info('다른 편 선수는 그 편 운영진이 바꿀 수 있어요')
     if (isAway(p)) return canOperate ? void setCheckIn(p, true) : undefined
+    if (isResting(p)) return canOperate ? setActing(p) : undefined // 잘못 눌러 복귀시키지 않게 창에서 한 번 더
     if (selectable) toggle(p.registration_id)
   }
 
@@ -938,8 +981,12 @@ function Players({
     const idleNow = isIdle(p)
     const longRest = idleNow && !tournament && (p.restMin ?? 0) >= REST_ALERT_MIN
     const away = isAway(p)
-    const clickable = manage || (away && canOperate) || (!away && selectable)
-    const status = away
+    const rest = isResting(p)
+    const clickable = manage || ((away || rest) && canOperate) || (!away && selectable)
+    const restFor = p.rest_at ? Math.max(0, Math.floor((Date.now() - Date.parse(p.rest_at)) / 60000)) : 0
+    const status = rest
+      ? `휴식 ${restFor}분`
+      : away
       ? p.late_eta
         ? `${trimSeconds(p.late_eta)} 예정`
         : canOperate
@@ -948,7 +995,9 @@ function Players({
       : idleNow
         ? `${p.restMin}분`
         : p.is_playing
-          ? '경기 중'
+          ? p.rest_at
+            ? '휴식 예정'
+            : '경기 중'
           : tournament
             ? `${p.queued_count}경기 남음`
             : '대기'
@@ -964,6 +1013,8 @@ function Players({
             ? 'border-court-600 bg-court-600 text-white'
             : away
               ? 'border-dashed border-black/15 bg-transparent'
+              : rest
+                ? 'border-dashed border-shuttle-400/60 bg-shuttle-100/40'
               : longRest
                 ? 'border-shuttle-200 bg-shuttle-100'
                 : idleNow
@@ -974,12 +1025,12 @@ function Players({
         {/* 성별은 왼쪽 띠 색으로 (남 하늘, 여 분홍) */}
         {p.gender && <span className={`absolute inset-y-0 left-0 w-1 ${p.gender === 'M' ? 'bg-sky-500' : 'bg-rose-400'}`} aria-label={p.gender === 'M' ? '남' : '여'} />}
         <span className="flex items-baseline gap-0.5">
-          <span className={`truncate text-[14px] font-bold leading-tight ${isSel ? 'text-white' : away ? 'text-ink-faint' : idleNow ? 'text-ink' : 'text-ink-soft'}`}>{p.name}</span>
+          <span className={`truncate text-[14px] font-bold leading-tight ${isSel ? 'text-white' : away || rest ? 'text-ink-faint' : idleNow ? 'text-ink' : 'text-ink-soft'}`}>{p.name}</span>
           {p.level && <span className={`shrink-0 text-[10px] font-semibold ${isSel ? 'text-white/80' : 'text-ink-faint'}`}>{p.level.replace('조', '')}</span>}
         </span>
         <span className={`mt-0.5 flex items-center gap-1 text-[11px] leading-none ${isSel ? 'text-white/85' : 'text-ink-soft'}`}>
           {!away && <span className="score">{p.games}겜</span>}
-          <span className={`truncate ${longRest && !isSel ? 'font-semibold text-shuttle-800' : !idleNow && !away && !isSel ? 'font-semibold text-court-600' : ''}`}>{status}</span>
+          <span className={`truncate ${(longRest || rest || (p.is_playing && p.rest_at)) && !isSel ? 'font-semibold text-shuttle-800' : !idleNow && !away && !isSel ? 'font-semibold text-court-600' : ''}`}>{status}</span>
         </span>
         {isSel && (
           <span className="score absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-white text-[10px] font-bold text-court-700">
@@ -989,6 +1040,36 @@ function Players({
       </button>
     )
   }
+
+  /** 고른 1회 게스트 자리 (누르면 뺀다) + 새로 넣는 버튼 */
+  const tempChips = () => (
+    <>
+      {valid.filter(isTemp).map((id) => (
+        <button
+          key={id}
+          type="button"
+          onClick={() => toggle(id)}
+          className="relative min-w-0 overflow-hidden rounded-lg border border-court-600 bg-court-600 py-1.5 pl-2 pr-1 text-left text-white active:scale-[0.97]"
+        >
+          <span className="block truncate text-[14px] font-bold leading-tight">1회 게스트</span>
+          <span className="mt-0.5 block text-[11px] leading-none text-white/85">이번 경기만</span>
+          <span className="score absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-white text-[10px] font-bold text-court-700">
+            {valid.indexOf(id) + 1}
+          </span>
+        </button>
+      ))}
+      {valid.length < 4 && (
+        <button
+          type="button"
+          onClick={addTemp}
+          className="flex min-w-0 flex-col items-start justify-center rounded-lg border border-dashed border-court-600/40 py-1.5 pl-2 pr-1 text-left text-court-700 active:scale-[0.97]"
+        >
+          <span className="text-[14px] font-bold leading-tight">+ 게스트</span>
+          <span className="mt-0.5 text-[11px] leading-none text-court-700/80">1회, 이름 없이</span>
+        </button>
+      )}
+    </>
+  )
 
   const label = (text: string, n: number) => (
     <p className="col-span-full mt-1 px-0.5 text-[12px] font-semibold text-ink-soft first:mt-0">
@@ -1011,19 +1092,19 @@ function Players({
               {manage ? '관리 끝내기' : '인원 관리'}
             </button>
           ) : (
-            `도착 ${arrivedCount}/${players.length}`
+            `도착 ${arrivedCount}/${regulars.length}`
           )
         }
       >
-        참석자 {anyManage && <span className="ml-1 text-sm font-medium text-ink-faint">도착 {arrivedCount}/{players.length}</span>}
+        참석자 {anyManage && <span className="ml-1 text-sm font-medium text-ink-faint">도착 {arrivedCount}/{regulars.length}</span>}
       </SectionTitle>
       <p className="-mt-1 mb-2 text-xs text-ink-faint">
         {manage
-          ? '이름을 누르면 퇴근·복귀·도착 취소를 할 수 있어요.'
+          ? '이름을 누르면 휴식·퇴근·복귀·도착 취소를 할 수 있어요.'
           : tournament
             ? '대회 중에는 경기를 새로 만들지 않아요. 안 온 사람은 이름을 눌러 도착 처리해요.'
             : canOperate
-              ? '4명을 누르면 1·2번 vs 3·4번으로 경기를 만들어요. 점선은 아직 안 온 사람이에요(누르면 도착).'
+              ? '4명을 누르면 1·2번 vs 3·4번으로 경기를 만들어요. 점선은 아직 안 온 사람이에요(누르면 도착). 한두 게임만 치는 사람은 + 게스트로 넣어요.'
               : '게임 수가 적은 순서예요.'}
       </p>
       {players.length === 0 ? (
@@ -1032,8 +1113,11 @@ function Players({
         <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-5 md:grid-cols-4">
           {label(tournament ? '쉬는 사람' : '쉬는 사람 · 게임 적은 순', idle.length)}
           {idle.map(chip)}
+          {selectable && !manage && tempChips()}
           {busyList.length > 0 && label(tournament ? '경기 중 · 남은 경기' : '경기 중 · 대기', busyList.length)}
           {busyList.map(chip)}
+          {resting.length > 0 && label('휴식', resting.length)}
+          {resting.map(chip)}
           {away.length > 0 && label('아직 안 옴', away.length)}
           {away.map(chip)}
           {left.length > 0 && (
@@ -1058,15 +1142,28 @@ function Players({
       <p className="mt-2 text-xs leading-relaxed text-ink-faint">
         {REST_ALERT_MIN}분 넘게 쉰 사람은 노란색이에요. 쉰 시간은 도착한 때부터 세서, 늦게 온 사람이 불리하지 않아요.
       </p>
-      {/* 운영진이 아니어도 본인은 퇴근 처리할 수 있다 */}
-      {!anyManage && canOperate && me && !isLeft(me) && me.restMin !== null && !me.is_playing && (
-        <ConfirmButton
-          label="나 퇴근하기"
-          confirmLabel="게임판에서 빠지기"
-          className="mt-2 h-9 px-3 text-sm font-medium text-ink-soft"
-          armedClassName="mt-2 h-9 bg-danger px-3 text-sm text-white"
-          onConfirm={() => void setLeft(me, true)}
-        />
+      {/* 운영진이 아니어도 본인은 휴식·퇴근 처리할 수 있다 */}
+      {canOperate && me && !isLeft(me) && me.restMin !== null && (
+        <div className="mt-2 flex flex-wrap gap-2">
+          {!tournament && (
+            <button
+              type="button"
+              onClick={() => void setRest(me, !me.rest_at)}
+              className={`h-9 rounded-xl px-3 text-sm font-semibold ${me.rest_at ? 'bg-shuttle-100 text-shuttle-800' : 'bg-black/[0.05] text-ink-soft'}`}
+            >
+              {me.rest_at ? '휴식 끝내기' : me.is_playing ? '이 경기 끝나고 휴식' : '나 휴식하기'}
+            </button>
+          )}
+          {!anyManage && !me.is_playing && (
+            <ConfirmButton
+              label="나 퇴근하기"
+              confirmLabel="게임판에서 빠지기"
+              className="h-9 px-3 text-sm font-medium text-ink-soft"
+              armedClassName="h-9 bg-danger px-3 text-sm text-white"
+              onConfirm={() => void setLeft(me, true)}
+            />
+          )}
+        </div>
       )}
 
       {canOperate && (
@@ -1088,6 +1185,22 @@ function Players({
             {(() => {
               const p = players.find((x) => x.registration_id === acting.registration_id) ?? acting
               const close = (fn: () => Promise<void>) => () => void fn().then(() => setActing(null))
+              const restButton = !tournament && (
+                <Button variant="secondary" className="w-full" onClick={close(() => setRest(p, !p.rest_at))}>
+                  {p.rest_at ? '휴식 끝 (다시 경기에 넣기)' : p.is_playing ? '이 경기 끝나고 휴식' : '휴식 (레슨·잠깐 쉼)'}
+                </Button>
+              )
+              if (p.temp_guest) return <p className="text-sm text-ink-soft">1회 게스트예요. 경기가 끝나면 명단에서 빠져요.</p>
+              // 운영진이 아닌 참석자가 휴식 중인 사람을 누른 경우: 휴식만
+              if (!manage || !(canManage(p) || p.user_id === myUid))
+                return (
+                  <>
+                    <p className="text-sm text-ink-soft">
+                      휴식 중이에요{p.queued_count > 0 ? `. 든 대기 경기 ${p.queued_count}개는 복귀할 때까지 건너뛰어요` : ''}.
+                    </p>
+                    {restButton}
+                  </>
+                )
               if (isLeft(p))
                 return (
                   <>
@@ -1106,12 +1219,20 @@ function Players({
                     </Button>
                   </>
                 )
-              if (p.is_playing) return <p className="text-sm text-ink-soft">지금 경기 중이에요. 경기가 끝난 뒤에 퇴근 처리할 수 있어요.</p>
+              if (p.is_playing)
+                return (
+                  <>
+                    <p className="text-sm text-ink-soft">지금 경기 중이에요. 경기가 끝난 뒤에 퇴근 처리할 수 있어요.</p>
+                    {restButton}
+                  </>
+                )
               return (
                 <>
                   <p className="text-sm text-ink-soft">
                     {p.games}게임, {p.queued_count > 0 ? (tournament ? `대회 경기 ${p.queued_count}개 남음` : `대기 경기 ${p.queued_count}개`) : `${p.restMin}분째 쉬는 중`}
+                    {p.rest_at ? ', 휴식 중' : ''}
                   </p>
+                  {restButton}
                   <Button className="w-full bg-danger text-white" onClick={close(() => setLeft(p, true))}>
                     퇴근 처리{!tournament && p.queued_count > 0 ? ` (대기 경기 ${p.queued_count}개 취소)` : ''}
                   </Button>
@@ -1134,7 +1255,7 @@ function Players({
           <div className="mx-auto max-w-md px-4 py-3">
             <p className="mb-2 truncate text-sm text-ink">
               {(() => {
-                const n = valid.map((id) => players.find((p) => p.registration_id === id)?.name ?? '')
+                const n = valid.map((id) => (isTemp(id) ? '1회 게스트' : (players.find((p) => p.registration_id === id)?.name ?? '')))
                 return n.length > 2 ? `${n.slice(0, 2).join(', ')}  vs  ${n.slice(2).join(', ')}` : n.join(', ')
               })()}
             </p>

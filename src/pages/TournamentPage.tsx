@@ -97,6 +97,7 @@ export default function TournamentPage() {
         .from('registrations')
         .select('id, kind, user_id, guest_name, guest_gender, guest_level, status, seq, checked_in_at, side_club_id, profiles!registrations_user_id_fkey(display_name)')
         .eq('session_id', sessionId)
+        .eq('temp_guest', false) // 1회 게스트는 대진판에만
         .order('seq'),
       // 대회 경기 전부 + (다른 코트에서 경기 중인지 알기 위해) 진행 중인 자율 경기
       supabase

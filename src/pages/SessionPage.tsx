@@ -65,6 +65,7 @@ export default function SessionPage() {
         )
         .eq('session_id', sessionId)
         .neq('status', 'canceled')
+        .eq('temp_guest', false) // 1회 게스트는 대진판에만
         .order('seq'),
     ])
     if (!take.isLatest(ticket)) return // 더 최근 요청이 있으면 이 응답은 버린다
